@@ -62,45 +62,48 @@ async function initKubernetesClient() {
 // Initialize the client
 initKubernetesClient().catch(console.error);
 
-app.get("/healthz", (_req, res) => {
-  fetch(
-    `${kc.getCurrentCluster().server}/api/v1/namespaces/${namespace}/pods`,
-    opts,
-  ).then((data) => {
-    if (data.status !== 200) {
-      return res.status(500).end();
-    }
-    res.send("ok");
-  });
+process.on("unhandledRejection", (err) => {
+  console.error("Unhandled rejection:", err);
 });
 
+const K8S_TIMEOUT_MS = 5000;
+
+function k8sFetch(path, extra = {}) {
+  if (!kc) {
+    return Promise.reject(new Error("Kubernetes client not initialized"));
+  }
+  return fetch(`${kc.getCurrentCluster().server}${path}`, {
+    ...opts,
+    ...extra,
+    signal: AbortSignal.timeout(K8S_TIMEOUT_MS),
+  });
+}
+
+app.get("/healthz", (_req, res) => res.send("ok"));
+
 app.get("/api", (_req, res) => res.send("ok"));
-app.get("/api/pods", (req, res) => {
-  fetch(
-    `${kc.getCurrentCluster().server}/api/v1/namespaces/${namespace}/pods`,
-    opts,
-  )
-    .then((res) => res.json())
-    .then((data) => {
-      res.json(data);
+app.get("/api/pods", (_req, res) => {
+  k8sFetch(`/api/v1/namespaces/${namespace}/pods`)
+    .then((r) => r.json())
+    .then((data) => res.json(data))
+    .catch((error) => {
+      console.error("GET /api/pods failed:", error.message);
+      res.status(503).json({ error: error.message });
     });
 });
 
 app.delete("/api/pods/:id", (req, res) => {
   const { id } = req.params;
   if (id) {
-    const options = { ...opts, method: "DELETE" };
-    fetch(
-      `${
-        kc.getCurrentCluster().server
-      }/api/v1/namespaces/${namespace}/pods/${id}`,
-      options,
-    )
-      .then((res) => res.json())
+    k8sFetch(`/api/v1/namespaces/${namespace}/pods/${id}`, { method: "DELETE" })
+      .then((r) => r.json())
       .then((data) => {
         res.json({ kill: data.metadata.name });
       })
-      .catch((error) => res.status(500).json({ error }));
+      .catch((error) => {
+        console.error(`DELETE /api/pods/${id} failed:`, error.message);
+        res.status(500).json({ error: error.message });
+      });
   } else {
     res.status(400).json({ error: "user error" });
   }

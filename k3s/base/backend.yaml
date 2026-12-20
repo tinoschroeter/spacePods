@@ -5,7 +5,7 @@ metadata:
     app: spacepods-backend
   name: spacepods-backend
 spec:
-  replicas: 6
+  replicas: 12
   selector:
     matchLabels:
       app: spacepods-backend
@@ -20,7 +20,7 @@ spec:
           image: registry.tino.sh/spacePods-backend
           resources:
             requests:
-              memory: "5Mi"
+              memory: "96Mi"
               cpu: "10m"
             limits:
               memory: "250Mi"
@@ -29,13 +29,15 @@ spec:
             httpGet:
               path: /healthz
               port: 3000
-            initialDelaySeconds: 120
-            periodSeconds: 120
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 3
             failureThreshold: 6
           livenessProbe:
             httpGet:
               path: /healthz
               port: 3000
-            initialDelaySeconds: 120
+            initialDelaySeconds: 30
             periodSeconds: 10
+            timeoutSeconds: 3
             failureThreshold: 4
